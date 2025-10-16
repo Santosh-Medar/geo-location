@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Geofencing Attendance</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 30px; background: #f2f2f2; }
+        button { padding: 10px 20px; font-size: 16px; cursor: pointer; }
+        #status { margin-top: 20px; font-size: 18px; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <h1>Geofencing Attendance</h1>
+    <p>Click the button below to mark your attendance.</p>
+    <button id="markAttendance">Mark Attendance</button>
+    <div id="status"></div>
+
+    <script>
+        const statusDiv = document.getElementById("status");
+        const button = document.getElementById("markAttendance");
+
+        // Helper: read CSRF token from cookies
+        function getCookie(name) {
+            const cookies = document.cookie ? document.cookie.split(';') : [];
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.startsWith(name + '=')) {
+                    return decodeURIComponent(cookie.substring(name.length + 1));
+                }
+            }
+            return null;
+        }
+
+        const csrftoken = getCookie('csrftoken');
+
+        // Error callback for geolocation
+        function showError(error) {
+            switch (error.code) {
+                case error.PERMISSION_DENIED:
+                    alert("You denied the request for Geolocation.");
+                    break;
+                case error.POSITION_UNAVAILABLE:
+                    alert("Location information is unavailable.");
+                    break;
+                case error.TIMEOUT:
+                    alert("The request to get your location timed out.");
+                    break;
+                default:
+                    alert("An unknown error occurred while fetching location.");
+                    break;
+            }
+            statusDiv.textContent = "";
+        }
+
+        // Success callback -> send to server
+        function sendPosition(position) {
+            const latitude = position.coords.latitude;
+            const longitude = position.coords.longitude;
+
+            statusDiv.textContent = "Sending your location...";
+            console.log(latitude + ', ' + longitude);
+
+            fetch("/check-attendance/", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": csrftoken
+                },
+                body: JSON.stringify({ latitude, longitude }),
+                credentials: "same-origin"
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.is_inside) {
+                    statusDiv.textContent = data.message; // Attendance marked
+                    statusDiv.style.color = "green";
+                } else {
+                    statusDiv.textContent = data.message; // Outside office
+                    statusDiv.style.color = "red";
+                }
+            })
+            .catch(err => {
+                console.error("Fetch error:", err);
+                statusDiv.textContent = "Error sending location.";
+                statusDiv.style.color = "red";
+            });
+        }
+
+        // Main function: request geolocation
+        function getLocationAndSend() {
+            if (!navigator.geolocation) {
+                alert("Geolocation is not supported by your browser.");
+                return;
+            }
+
+            statusDiv.textContent = "Fetching your location...";
+            navigator.geolocation.getCurrentPosition(sendPosition, showError, {
+                enableHighAccuracy: true,
+                timeout: 10000,
+                maximumAge: 0
+            });
+        }
+
+        button.addEventListener("click", getLocationAndSend);
+    </script>
+</body>
+</html>

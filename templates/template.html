@@ -1,0 +1,96 @@
+<!-- templates/template.html -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <title>Send My Location</title>
+</head>
+<body>
+    <h1>Send My Browser Location to Django</h1>
+    <p>Click the button below to allow the browser to share your current latitude & longitude.</p>
+    <button id="sendLocationBtn">Send My Location</button>
+
+    <!-- Hidden form containing csrf_token ensures the CSRF cookie is set when this page renders -->
+    <form style="display:none;">
+        {% csrf_token %}
+    </form>
+
+    <script>
+        // Helper: read csrftoken cookie value
+        function getCookie(name) {
+            const cookies = document.cookie ? document.cookie.split(';') : [];
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.startsWith(name + '=')) {
+                    return decodeURIComponent(cookie.substring(name.length + 1));
+                }
+            }
+            return null;
+        }
+
+        // Error callback for geolocation API
+        function showError(error) {
+            switch (error.code) {
+                case error.PERMISSION_DENIED:
+                    alert("Permission to access location was denied.");
+                    break;
+                case error.POSITION_UNAVAILABLE:
+                    alert("Location information is unavailable.");
+                    break;
+                case error.TIMEOUT:
+                    alert("The request to get user location timed out.");
+                    break;
+                default:
+                    alert("An unknown error occurred while fetching location.");
+                    break;
+            }
+        }
+
+        // Success callback -> send to server
+        function sendPosition(position) {
+            const payload = {
+                latitude: position.coords.latitude,
+                longitude: position.coords.longitude
+            };
+
+            fetch("/save-location/", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": getCookie("csrftoken")  // required for Django CSRF
+                },
+                body: JSON.stringify(payload),
+                credentials: "same-origin"  // ensure cookies are sent (not strictly needed here but safe)
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data && data.success) {
+                    alert("Location sent successfully!\nLatitude: " + data.data.latitude + "\nLongitude: " + data.data.longitude);
+                    console.log(data.data.latitude + ', '+data.data.longitude);
+                } else {
+                    alert("Server error: " + (data && data.message ? data.message : "unknown"));
+                }
+            })
+            .catch(err => {
+                console.error("Fetch error:", err);
+                alert("Network or server error when sending location.");
+            });
+        }
+
+        // Main function to request location
+        function getLocationAndSend() {
+            if (!navigator.geolocation) {
+                alert("Geolocation is not supported by your browser.");
+                return;
+            }
+            navigator.geolocation.getCurrentPosition(sendPosition, showError, {
+                enableHighAccuracy: true,
+                timeout: 10000,
+                maximumAge: 0
+            });
+        }
+
+        document.getElementById("sendLocationBtn").addEventListener("click", getLocationAndSend);
+    </script>
+</body>
+</html>
